@@ -3615,6 +3615,13 @@ def nvfp4_quantize_per_token_cute_dsl(
         type(expected_rows) is not int or expected_rows <= 0
     ):
         raise ValueError("expected_rows must be a positive integer")
+    if m == 0:
+        return (
+            input.new_empty((0, k // 2), dtype=torch.uint8),
+            input.new_empty((scale_rows, padded_sf_cols), dtype=torch.uint8),
+            input.new_empty((0,), dtype=torch.float32),
+        )
+
     rows_for_cta = m if expected_rows is None else min(m, expected_rows)
     strict_4over6 = (
         nvfp4_4over6_config is not None and not nvfp4_4over6_config.err_use_fast_math

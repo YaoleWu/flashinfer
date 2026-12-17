@@ -1458,11 +1458,8 @@ def mxfp8_quantize_cute_dsl(
     enable_pdl = device_support_pdl(input.device) if enable_pdl is not False else False
 
     if input.dim() > 2:
-        m = input.numel() // input.shape[-1]
-        k = input.shape[-1]
-        input = input.reshape(m, k)
-    else:
-        m, k = input.shape
+        input = input.flatten(0, -2)
+    m, k = input.shape
 
     assert k % SF_VEC_SIZE == 0, (
         f"K ({k}) must be divisible by SF_VEC_SIZE={SF_VEC_SIZE}"
@@ -1470,10 +1467,10 @@ def mxfp8_quantize_cute_dsl(
 
     padded_k = ((k + alignment - 1) // alignment) * alignment
 
-    # Both layouts would launch a zero-block grid for an empty batch.
-    if m == 0:
+    # Zero rows give an empty grid and zero columns have no scale blocks.
+    if m == 0 or k == 0:
         return (
-            input.new_empty((0, padded_k), dtype=torch.float8_e4m3fn),
+            input.new_empty((m, padded_k), dtype=torch.float8_e4m3fn),
             input.new_empty((0,), dtype=torch.uint8),
         )
 

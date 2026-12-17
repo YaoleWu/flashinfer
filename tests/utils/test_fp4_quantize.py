@@ -290,6 +290,33 @@ def test_fp4_quantization(
         torch.testing.assert_close(scale_ans, scale_ref, rtol=0, atol=0)
 
 
+@pytest.mark.parametrize(
+    "sf_layout,mx_cols,nv_cols",
+    [
+        (SfLayout.layout_linear, 3, 6),
+        (SfLayout.layout_8x4, 4, 8),
+        (SfLayout.layout_128x4, 4, 8),
+    ],
+)
+def test_cute_dsl_fp4_zero_rows(sf_layout, mx_cols, nv_cols):
+    if not torch.cuda.is_available() or not _is_fp4_supported(torch.device("cuda")):
+        pytest.skip("FP4 quantization requires a supported GPU")
+    if not _is_cute_dsl_available():
+        pytest.skip("CuTe-DSL is not available")
+
+    x = torch.empty((0, 96), dtype=torch.bfloat16, device="cuda")
+    mx, mx_sf = mxfp4_quantize(x, backend="cute-dsl", sfLayout=sf_layout)
+    nv, nv_sf, per_token = nvfp4_quantize(
+        x, 1.0, backend="cute-dsl", sfLayout=sf_layout, per_token_activation=True
+    )
+    assert mx.shape == nv.shape == (0, 48)
+    assert mx_sf.shape == (0, mx_cols) and nv_sf.shape == (0, nv_cols)
+    assert per_token.shape == (0,) and per_token.dtype == torch.float32
+    assert all(t.dtype == torch.uint8 for t in (mx, mx_sf, nv, nv_sf))
+    assert all(t.device == x.device for t in (mx, mx_sf, nv, nv_sf, per_token))
+    torch.cuda.synchronize()
+
+
 @pytest.mark.parametrize("sf_use_ue8m0", [False, True])
 @pytest.mark.parametrize("is_swizzled", [False, True])
 @pytest.mark.parametrize("device", CUDA_DEVICES)

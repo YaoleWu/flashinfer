@@ -1172,15 +1172,19 @@ def mxfp4_quantize_cute_dsl(
     enable_pdl = device_support_pdl(input.device) if enable_pdl is not False else False
 
     if input.dim() > 2:
-        m = input.numel() // input.shape[-1]
-        k = input.shape[-1]
-        input = input.reshape(m, k)
-    else:
-        m, k = input.shape
+        input = input.flatten(0, -2)
+    m, k = input.shape
 
     assert k % MXFP4_SF_VEC_SIZE == 0, (
         f"K ({k}) must be divisible by MXFP4_SF_VEC_SIZE={MXFP4_SF_VEC_SIZE}"
     )
+
+    padded_m, padded_sf_cols = _mxfp4_scale_output_shape(m, k, sf_layout)
+    if m == 0 or k == 0:
+        return (
+            input.new_empty((m, k // 2), dtype=torch.uint8),
+            input.new_empty((padded_m, padded_sf_cols), dtype=torch.uint8),
+        )
 
     input = input.contiguous()
     is_bfloat16 = input.dtype == torch.bfloat16
@@ -1197,7 +1201,6 @@ def mxfp4_quantize_cute_dsl(
     target_grid = num_sm * blocks_per_sm
 
     num_sf_blocks_per_row = k // MXFP4_SF_VEC_SIZE
-    padded_m, padded_sf_cols = _mxfp4_scale_output_shape(m, k, sf_layout)
 
     # Use 4T/SF on low-SM-count GPUs for better memory coalescing.
     # On GPUs with many SMs (B200, RTX 5090), 1T/SF is faster because

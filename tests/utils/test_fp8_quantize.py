@@ -205,14 +205,16 @@ def test_mxfp8_quantize_empty(sf_layout):
 
 
 @pytest.mark.parametrize(
-    "shape,sf_layout",
+    "shape,sf_layout,expected_shape",
     [
-        ((0, 128), SfLayout.layout_128x4),
-        ((0, 96), SfLayout.layout_8x4),
-        ((2, 0, 96), SfLayout.layout_linear),
+        ((0, 128), SfLayout.layout_128x4, (0, 128)),
+        ((0, 96), SfLayout.layout_8x4, (0, 128)),
+        ((2, 0, 96), SfLayout.layout_linear, (0, 128)),
+        ((3, 0), SfLayout.layout_linear, (3, 0)),
+        ((2, 3, 0), SfLayout.layout_128x4, (6, 0)),
     ],
 )
-def test_mxfp8_quantize_cute_dsl_empty(shape, sf_layout):
+def test_mxfp8_quantize_cute_dsl_empty(shape, sf_layout, expected_shape):
     if not torch.cuda.is_available() or not _is_mxfp8_supported(torch.device("cuda")):
         pytest.skip("MXFP8 quantization requires SM100 or newer")
     if not is_cute_dsl_available():
@@ -222,7 +224,7 @@ def test_mxfp8_quantize_cute_dsl_empty(shape, sf_layout):
     q, sf = mxfp8_quantize(
         x, backend="cute-dsl", alignment=128, sf_swizzle_layout=sf_layout
     )
-    assert q.shape == (0, 128) and q.dtype == torch.float8_e4m3fn
+    assert q.shape == expected_shape and q.dtype == torch.float8_e4m3fn
     assert sf.shape == (0,) and sf.dtype == torch.uint8
     assert q.device == sf.device == x.device
     torch.cuda.synchronize()
